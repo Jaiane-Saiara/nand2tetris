@@ -1,0 +1,18 @@
+CHIP PC {
+    IN in[16], load, inc, reset;
+    OUT out[16];
+
+    PARTS:
+    // Select between previous value and incremented value
+    Inc16 (in=outPrev, out=incOut);
+    Mux16 (a=outPrev, b=incOut, sel=inc, out=o1);
+
+    // Select between current choice and load input
+    Mux16 (a=o1, b=in, sel=load, out=o2);
+
+    // Select between current choice and reset (0)
+    Mux16 (a=o2, b=false, sel=reset, out=o3);
+
+    // Register maintains state, always loaded
+    Register (in=o3, load=true, out=outPrev, out=out);
+}

@@ -1,0 +1,43 @@
+CHIP ALU {
+    IN  
+        x[16], y[16],  // 16-bit inputs        
+        zx, // zero the x input?
+        nx, // negate the x input?
+        zy, // zero the y input?
+        ny, // negate the y input?
+        f,  // compute out = x + y (if 1) or x & y (if 0)
+        no; // negate the out output?
+
+    OUT 
+        out[16], // 16-bit output
+        zr,      // 1 if (out == 0), 0 otherwise
+        ng;      // 1 if (out < 0),  0 otherwise
+
+    PARTS:
+    // Process x input (zx, nx)
+    Mux16 (a=x, b=false, sel=zx, out=x1);
+    Not16 (in=x1, out=notx1);
+    Mux16 (a=x1, b=notx1, sel=nx, out=x2);
+
+    // Process y input (zy, ny)
+    Mux16 (a=y, b=false, sel=zy, out=y1);
+    Not16 (in=y1, out=noty1);
+    Mux16 (a=y1, b=noty1, sel=ny, out=y2);
+
+    // Compute function f: x & y or x + y
+    And16 (a=x2, b=y2, out=andXY);
+    Add16 (a=x2, b=y2, out=addXY);
+    Mux16 (a=andXY, b=addXY, sel=f, out=fOut);
+
+    // Negate output (no)
+    Not16 (in=fOut, out=notFOut);
+
+    // Drive out, ng (bit 15), and sub-busses for zr check
+    Mux16 (a=fOut, b=notFOut, sel=no, out=out, out[0..7]=outLow, out[8..15]=outHigh, out[15]=ng);
+
+    // Compute zr flag (1 if all bits are 0)
+    Or8Way (in=outLow, out=zrLow);
+    Or8Way (in=outHigh, out=zrHigh);
+    Or     (a=zrLow, b=zrHigh, out=zrNotZero);
+    Not    (in=zrNotZero, out=zr);
+}
