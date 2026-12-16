@@ -1,0 +1,58 @@
+CHIP CPU {
+
+    IN  inM[16],         // M value input  (M = contents of RAM[A])
+        instruction[16], // Instruction for execution
+        reset;           // Signals whether to re-start the current
+                         // program (reset==1) or continue executing
+                         // the current program (reset==0).
+
+    OUT outM[16],        // M value output
+        writeM,          // Write to M? 
+        addressM[15],    // Address in data memory (of M)
+        pc[15];          // address of next instruction
+
+    PARTS:
+    // Decode instruction: if instruction[15] == 0 (A-instruction), control bits are zeroed
+    Mux16 (a=false, b=instruction, sel=instruction[15],
+           out[0]=cJGT,   out[1]=cJEQ,   out[2]=cJLT,
+           out[3]=writeM,
+           out[4]=cDstD,  out[5]=cDstA,
+           out[6]=cAluNo, out[7]=cAluF,
+           out[8]=cAluNy, out[9]=cAluZy,
+           out[10]=cAluNx, out[11]=cAluZx,
+           out[12]=cAOrM,
+           out[15]=cType);
+
+    // Select input to A-register: instruction (A-inst) or ALU output (C-inst)
+    Mux16 (a=instruction, b=aluOut, sel=cType, out=aMuxOut);
+
+    // Load A-register if A-instruction or dest includes A
+    Not (in=cType, out=notCType);
+    Or  (a=notCType, b=cDstA, out=loadA);
+    ARegister (in=aMuxOut, load=loadA, out=aRegOut, out[0..14]=addressM);
+
+    // Select second ALU operand: A-register (a==0) or M input (a==1)
+    Mux16 (a=aRegOut, b=inM, sel=cAOrM, out=yIn);
+
+    // D-register
+    DRegister (in=aluOut, load=cDstD, out=xIn);
+
+    // Arithmetic Logic Unit
+    ALU (x=xIn, y=yIn,
+         zx=cAluZx, nx=cAluNx, zy=cAluZy, ny=cAluNy,
+         f=cAluF, no=cAluNo,
+         out=aluOut, out=outM,
+         zr=aluZero, ng=aluNg);
+
+    // Jump control logic
+    Or  (a=aluZero, b=aluNg, out=ltEq);
+    Not (in=ltEq, out=pos);
+    And (a=cJEQ, b=aluZero, out=jeq);
+    And (a=cJLT, b=aluNg, out=jlt);
+    And (a=cJGT, b=pos, out=jgt);
+    Or  (a=jeq, b=jlt, out=jle);
+    Or  (a=jle, b=jgt, out=jump);
+
+    // Program Counter
+    PC (in=aRegOut, load=jump, inc=true, reset=reset, out[0..14]=pc);
+}
